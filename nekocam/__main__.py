@@ -7,10 +7,12 @@ from pathlib import Path
 
 import uvicorn
 
+from .auth import Auth
 from .capture import FrameSource
 from .motion import MotionConfig, MotionDetector
 from .pipeline import Pipeline
 from .recorder import EventRecorder
+from .storage import ClipStore
 from .web import create_app
 
 DEFAULT_CAMERA = "/dev/v4l/by-id/usb-Arducam_Technology_Co.__Ltd._USB_Camera_SN0001-video-index0"
@@ -32,18 +34,26 @@ def main() -> None:
     ap.add_argument("--post-roll", type=float, default=5.0)
     ap.add_argument("--max-clip", type=float, default=60.0)
     ap.add_argument("--gap", type=float, default=0.0)
+    ap.add_argument("--retention-days", type=int, default=14)
+    ap.add_argument("--max-gb", type=float, default=20.0)
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     source = FrameSource(args.source, args.width, args.height, args.fps)
     detector = MotionDetector(MotionConfig(area_threshold=args.area_threshold, mask_path=args.mask))
-    recorder = EventRecorder(Path(args.data_dir) / "clips", args.fps, args.pre_roll,
+    data_dir = Path(args.data_dir)
+    store = ClipStore(data_dir / "clips", args.retention_days, int(args.max_gb * 1024**3))
+    store.start_cleanup_thread()
+    auth = Auth(data_dir)
+    if not auth.configured:
+        logging.warning("no password set; run: .venv/bin/python -m nekocam.auth %s", data_dir)
+    recorder = EventRecorder(store.dir, args.fps, args.pre_roll,
                              args.post_roll, args.max_clip, args.gap)
     pipeline = Pipeline(source, detector, recorder, args.pre_roll)
     pipeline.start()
     source.start()
     try:
-        uvicorn.run(create_app(source, pipeline), host=args.host, port=args.port, log_level="info")
+        uvicorn.run(create_app(source, pipeline, store, auth), host=args.host, port=args.port, log_level="info")
     except KeyboardInterrupt:
         pass
     finally:

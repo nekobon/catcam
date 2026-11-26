@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nekocam login</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg">
+<style>
+  html, body { margin: 0; background: #111; color: #ddd; font-family: system-ui, sans-serif; }
+  form { max-width: 320px; margin: 20vh auto 0; padding: 0 16px; display: flex; flex-direction: column; gap: 12px; }
+  input, button { font-size: 1.1em; padding: 10px; border-radius: 6px; border: 1px solid #444; background: #222; color: #eee; }
+  button { background: #2a5; border: none; color: #fff; }
+  #err { color: #e66; min-height: 1.2em; }
+</style>
+</head>
+<body>
+<form method="post" action="/login">
+  <strong>nekocam</strong>
+  <input type="password" name="password" placeholder="password" autocomplete="current-password" autofocus required>
+  <button type="submit">Log in</button>
+  <div id="err"></div>
+</form>
+<script>
+  const e = new URLSearchParams(location.search).get("e");
+  if (e) document.getElementById("err").textContent =
+    e === "locked" ? "Too many attempts. Try again in 10 minutes." : "Wrong password.";
+</script>
+</body>
+</html>

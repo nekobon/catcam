@@ -4,15 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>nekocam</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg">
+<meta name="theme-color" content="#111111">
 <style>
   html, body { margin: 0; background: #111; color: #ddd; font-family: system-ui, sans-serif; }
   header { padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; }
   #status { font-size: 0.85em; color: #8a8; }
+  nav { display: flex; gap: 14px; align-items: center; }
+  nav a, nav button { color: #8bf; text-decoration: none; background: none; border: none; font-size: 1em; padding: 0; }
   img { display: block; width: 100%; max-width: 1280px; margin: 0 auto; background: #000; }
 </style>
 </head>
 <body>
-<header><strong>nekocam</strong><span id="status">…</span></header>
+<header><strong>nekocam</strong><span id="status">…</span>
+  <nav><a href="/events">Clips</a><form method="post" action="/logout"><button>Log out</button></form></nav></header>
 <img id="live" src="stream.mjpg" alt="live">
 <script>
   // Reconnect the stream if it stalls (e.g. Wi-Fi drop or phone sleep).
@@ -20,7 +26,9 @@
   const status = document.getElementById("status");
   async function check() {
     try {
-      const h = await (await fetch("health", {cache: "no-store"})).json();
+      const r = await fetch("/health", {cache: "no-store"});
+      if (r.status === 401) { location.href = "/login"; return; }
+      const h = await r.json();
       const d = h.detector || {};
       let t = h.ok ? "live" : "no signal";
       if (h.ok && d.recording) t = "● REC";
