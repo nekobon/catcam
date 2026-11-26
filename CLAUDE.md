@@ -13,7 +13,7 @@ A camera that watches the user's cat(s) while the family is away. Built from scr
 Hardware and current state
 
     Camera: Arducam UC-A53 (USB 2.0, UVC, OV2710-class 1080p sensor, automatic IR-cut switching, 850nm IR LEDs for night). Check real formats with v4l2-ctl -d /dev/videoN --list-formats-ext (expect MJPG at 1280x720 and 1920x1080).
-    Pi: Raspberry Pi 5, Raspberry Pi OS 64-bit on a 32GB SD card. 16GB RAM, Debian 13 (trixie) based Raspberry Pi OS, Python 3.13, ffmpeg 7.1 preinstalled. Hostname familypi, user yu (passwordless sudo, Pi OS default), Tailscale IP 100.69.149.49; SSH key login from the dev machine works (ssh yu@100.69.149.49). Wired Ethernet: Wi-Fi was unusable (signal ~50, heavy packet loss even with power save off), so the Pi is on a LAN cable. The Pi's keyboard is tiny: never ask the user to type long commands on the Pi; do everything over SSH. The Pi 5 has no hardware H.264 encoder, so encode with ffmpeg on the CPU, or avoid re-encoding when the camera already gives MJPEG/H.264.
+    Pi: Raspberry Pi 5, Raspberry Pi OS 64-bit on a 32GB SD card. 16GB RAM, Debian 13 (trixie) based Raspberry Pi OS, Python 3.13, ffmpeg 7.1 preinstalled. Hostname familypi, user yu (sudo NEEDS yu's password: the passwordless sudo seen at first was only the first-boot wizard's temporary grant and vanished after reboot; keep it that way; run sudo steps with ssh -t so the user can type the password; yu is in group adm so journalctl works without sudo), Tailscale IP 100.69.149.49; SSH key login from the dev machine works (ssh yu@100.69.149.49). Wired Ethernet: Wi-Fi was unusable (signal ~50, heavy packet loss even with power save off), so the Pi is on a LAN cable. The Pi's keyboard is tiny: never ask the user to type long commands on the Pi; do everything over SSH. The Pi 5 has no hardware H.264 encoder, so encode with ffmpeg on the CPU, or avoid re-encoding when the camera already gives MJPEG/H.264.
     To enable SSH on the Pi: sudo raspi-config -> Interface Options -> SSH -> Yes; hostname -I for the IP; from the dev machine ssh-copy-id -i ~/.ssh/id_ed25519.pub USER@IP (an ed25519 key exists on the dev machine).
     Hosted VM midori.coloc.systems (Debian 13, 1 vCPU, 2GB RAM, 12GB disk): reachable over Tailscale only (ufw: deny incoming except tailscale0); admin user with passwordless sudo. Later use: backup target for clips. Do not run heavy processing there.
     The user is on Android. Phone access is via the Tailscale Android app.
@@ -45,7 +45,10 @@ Build order
     Dev machine: venv, find the camera (v4l2-ctl --list-devices; the laptop webcam may take /dev/video0), show a live view in the browser.
     Motion detection + pre-roll clip recording. Record and save real day and night footage for tuning.
     Event list, thumbnails, retention cleanup, login.
-    Move to the Pi (git or rsync), systemd service, Tailscale + ufw, hardening.
+    Move to the Pi (git or rsync), systemd service, Tailscale + ufw, hardening. DONE 2026-11-26:
+        deploy/deploy.sh rsyncs the repo to /opt/nekocam (root-owned), installs the venv there and restarts the service; deploy/nekocam.service is the hardened unit (user nekocam, data in /var/lib/nekocam, systemd-analyze security 3.1); settings in /etc/default/nekocam (NEKOCAM_ARGS="--host 100.69.149.49 --max-gb 10").
+        ufw: deny incoming except tailscale0 and 41641/udp (Tailscale direct). unattended-upgrades: Debian + Debian-Security + Raspberry Pi Foundation + Tailscale origins; no automatic reboot.
+        Wi-Fi power save is still only off until reboot (not persisted); the Pi is on Ethernet anyway.
     Tune on real night footage (IR switch, IR glare from windows/mirrors, cat eye reflections).
     Later: backup clips to midori over Tailscale, watchdog/auto-restart, temperature and disk logging, maybe a USB SSD for recordings to spare the SD card.
 

@@ -2,6 +2,8 @@
 
 import argparse
 import logging
+import signal
+import sys
 
 from pathlib import Path
 
@@ -50,6 +52,9 @@ def main() -> None:
     recorder = EventRecorder(store.dir, args.fps, args.pre_roll,
                              args.post_roll, args.max_clip, args.gap)
     pipeline = Pipeline(source, detector, recorder, args.pre_roll)
+    # uvicorn re-raises SIGTERM after its own shutdown; turn it into SystemExit so
+    # the finally block below still closes the clip being recorded (systemd stop).
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     pipeline.start()
     source.start()
     try:

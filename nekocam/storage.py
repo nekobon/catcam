@@ -25,6 +25,11 @@ class ClipStore:
         self.retention_days = retention_days
         self.max_bytes = max_bytes
         self.dir.mkdir(parents=True, exist_ok=True)
+        # A *.part.mp4 at startup was cut off by a crash or power loss. Without
+        # the index written at the end (faststart), it cannot be played.
+        for part in self.dir.glob("*/*.part.mp4"):
+            log.warning("removing unfinished clip %s", part)
+            part.unlink(missing_ok=True)
 
     # -- lookup ---------------------------------------------------------------
 

@@ -92,7 +92,8 @@ class MotionDetector:
         if self._bg is None or jump >= cfg.global_cells:
             if self._bg is not None:
                 events.append(f"global-jump {jump:.2f}")
-                self._suppress_until = now + cfg.suppress_s
+            # Also on the first frame: the camera's auto-exposure is still settling.
+            self._suppress_until = now + cfg.suppress_s
             self._bg = gray.astype(np.float32)
             self._streak = 0
             self.last = MotionResult(False, 0.0, True, events)

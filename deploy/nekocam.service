@@ -1,0 +1,50 @@
+[Unit]
+Description=nekocam cat camera
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nekocam
+Group=nekocam
+SupplementaryGroups=video
+# /var/lib/nekocam, owned by the service user
+StateDirectory=nekocam
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/nekocam
+Environment=PYTHONPATH=/opt/nekocam PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=-/etc/default/nekocam
+ExecStart=/opt/nekocam/.venv/bin/python -m nekocam --data-dir /var/lib/nekocam $NEKOCAM_ARGS
+# Binding to the Tailscale IP fails until tailscale0 is up; just retry.
+Restart=always
+RestartSec=5
+# SIGTERM only to Python, which finishes the current clip; then kill leftovers.
+KillMode=mixed
+TimeoutStopSec=60
+UMask=0077
+
+# Hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=char-video4linux rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
