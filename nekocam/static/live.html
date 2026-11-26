@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nekocam</title>
+<style>
+  html, body { margin: 0; background: #111; color: #ddd; font-family: system-ui, sans-serif; }
+  header { padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; }
+  #status { font-size: 0.85em; color: #8a8; }
+  img { display: block; width: 100%; max-width: 1280px; margin: 0 auto; background: #000; }
+</style>
+</head>
+<body>
+<header><strong>nekocam</strong><span id="status">…</span></header>
+<img id="live" src="stream.mjpg" alt="live">
+<script>
+  // Reconnect the stream if it stalls (e.g. Wi-Fi drop or phone sleep).
+  const img = document.getElementById("live");
+  const status = document.getElementById("status");
+  async function check() {
+    try {
+      const h = await (await fetch("health", {cache: "no-store"})).json();
+      const d = h.detector || {};
+      let t = h.ok ? "live" : "no signal";
+      if (h.ok && d.recording) t = "● REC";
+      else if (h.ok && d.suppressed) t = "live (adjusting)";
+      if (h.ok && d.area != null) t += ` · ${(d.area * 100).toFixed(1)}%`;
+      status.textContent = t;
+      status.style.color = !h.ok ? "#c66" : d.recording ? "#f55" : "#8a8";
+    } catch (e) { status.textContent = "offline"; status.style.color = "#c66"; }
+  }
+  img.onerror = () => setTimeout(() => { img.src = "stream.mjpg?t=" + Date.now(); }, 2000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") img.src = "stream.mjpg?t=" + Date.now();
+  });
+  setInterval(check, 1000); check();
+</script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+Cat camera (Raspberry Pi 5 + USB Arducam)
+
+The user prefers answers in Japanese. Code, comments, commit messages and docs can be in English.
+Goal
+
+A camera that watches the user's cat(s) while the family is away. Built from scratch in Python (no off-the-shelf NVR such as motionEye or Frigate; the user does not want stale/unmaintained open source for security reasons). Requirements:
+
+    Live view from an Android phone (Firefox is the main browser; Chrome failed on plain http, probably HTTPS-First).
+    Short saved clips of motion events, browsable and playable from the phone.
+    No notifications / push alerts.
+    Develop and test on the user's Ubuntu machine with the real camera, then move to the Pi.
+
+Hardware and current state
+
+    Camera: Arducam UC-A53 (USB 2.0, UVC, OV2710-class 1080p sensor, automatic IR-cut switching, 850nm IR LEDs for night). Check real formats with v4l2-ctl -d /dev/videoN --list-formats-ext (expect MJPG at 1280x720 and 1920x1080).
+    Pi: Raspberry Pi 5, Raspberry Pi OS 64-bit on a 32GB SD card. First-boot setup was done by hand (the Imager customization did not apply) and it reached the desktop. SSH is NOT enabled yet and Tailscale is NOT installed on the Pi yet. Username/hostname not recorded here; ask the user. The Pi 5 has no hardware H.264 encoder, so encode with ffmpeg on the CPU, or avoid re-encoding when the camera already gives MJPEG/H.264.
+    To enable SSH on the Pi: sudo raspi-config -> Interface Options -> SSH -> Yes; hostname -I for the IP; from the dev machine ssh-copy-id -i ~/.ssh/id_ed25519.pub USER@IP (an ed25519 key exists on the dev machine).
+    Hosted VM midori.coloc.systems (Debian 13, 1 vCPU, 2GB RAM, 12GB disk): reachable over Tailscale only (ufw: deny incoming except tailscale0); admin user with passwordless sudo. Later use: backup target for clips. Do not run heavy processing there.
+    The user is on Android. Phone access is via the Tailscale Android app.
+
+Dev machine constraints (Ubuntu 24.04)
+
+The user has had repeated NVIDIA/kernel breakage and does not want it touched while working: do not run apt autoremove, do not touch NVIDIA or kernel packages, avoid rebooting. There are half-configured NVIDIA module packages for kernel 7.0.0-44 left over from an unrelated install; leave them alone. apt install may print errors about them even when the requested package installed fine; verify by checking the installed package.
+Architecture (single Python process on the Pi)
+
+    Capture: OpenCV (or V4L2/ffmpeg) reads MJPG 1280x720 at ~12 fps. Keep only the latest frame for live view; drop stale frames.
+    Ring buffer of the last ~5 s of frames so clips start before the motion.
+    Motion detection: downscale, grayscale, blur, background difference. Trigger on changed-area threshold plus minimum consecutive frames, with cooldown. Handle the IR day/night switch: when overall brightness/colour jumps, rebuild the background and suppress detection for a few seconds. Support an optional ignore-mask for areas like fans or curtains.
+    Recording: pipe frames to ffmpeg to produce H.264 mp4 with +faststart. Extend while motion continues; stop after ~5 s of no motion; max 60 s per clip; no gap: the next clip starts immediately (its pre-roll does not overlap the previous clip). A 30 s gap delayed recording noticeably in testing. Save a thumbnail and event metadata per clip.
+    Storage: date-based folders; retention of 14 days or 20GB, whichever is hit first; delete oldest first.
+    Web server (small, maintained framework such as FastAPI + uvicorn): live page, MJPEG stream, event list, mp4 serving with HTTP Range support, a health endpoint. Simple login. Installable as a home-screen shortcut on Android.
+    Input abstraction: the capture source can be a live camera or a video file, so detection can be tuned repeatedly on recorded footage (record real night footage first).
+
+Security requirements
+
+    Listen only on the Tailscale interface (or localhost behind tailscale serve). Never expose a port to the internet; never port-forward the router. On the Pi, ufw: deny incoming except tailscale0.
+    Run the service as a dedicated non-sudo user with systemd hardening (NoNewPrivileges, ProtectSystem, PrivateTmp, restricted write paths).
+    Minimal dependencies from actively maintained projects only. Before adding a dependency, check latest release date and known advisories. Pin versions (with hashes if practical) and run pip-audit regularly.
+    Enable automatic security updates on the Pi (unattended-upgrades).
+    No third-party push/notification services; the Pi's only outbound traffic should be Tailscale and OS updates (plus later the backup to midori over Tailscale).
+
+Build order
+
+    Dev machine: venv, find the camera (v4l2-ctl --list-devices; the laptop webcam may take /dev/video0), show a live view in the browser.
+    Motion detection + pre-roll clip recording. Record and save real day and night footage for tuning.
+    Event list, thumbnails, retention cleanup, login.
+    Move to the Pi (git or rsync), systemd service, Tailscale + ufw, hardening.
+    Tune on real night footage (IR switch, IR glare from windows/mirrors, cat eye reflections).
+    Later: backup clips to midori over Tailscale, watchdog/auto-restart, temperature and disk logging, maybe a USB SSD for recordings to spare the SD card.
+
+Defaults (adjustable)
+
+1280x720, 12 fps; 5 s pre-roll, 5 s post-roll, 60 s max clip, 0 s gap; retention 14 days / 20GB.
+Working style
+
+Explain choices briefly, keep changes small, and ask before installing system packages or changing system config on the dev machine.
