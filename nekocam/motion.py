@@ -25,12 +25,13 @@ cv2.setNumThreads(1)
 @dataclass
 class MotionConfig:
     pixel_threshold: int = 25        # per-pixel gray difference counted as "changed"
-    area_threshold: float = 0.005    # changed fraction of (unmasked) frame that counts as motion
+    # Three cats walking around peaked at 0.4% and were missed at 0.5% (2026-12-04).
+    area_threshold: float = 0.002    # changed fraction of (unmasked) frame that counts as motion
     min_frames: int = 3              # consecutive motion frames needed to trigger
     # Hysteresis: once recording, smaller movement (a cat sitting and grooming,
     # mostly absorbed into the background) keeps the clip going. Quiet frames
     # measure ~0.0000, so this is well above noise.
-    keep_threshold: float = 0.002
+    keep_threshold: float = 0.001
     bg_alpha: float = 0.05           # background adaptation speed per frame
     # Global change (IR switch, lights): the picture is split into a grid; it is
     # "global" when nearly all cells change in the SAME direction. A hand or cat

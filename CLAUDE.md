@@ -58,7 +58,7 @@ Defaults (adjustable)
 
 Camera controls are applied with v4l2-ctl before each ffmpeg start (--ctrl NAME=INT, repeatable); default power_line_frequency=2 (60 Hz, US mains): the 50 Hz factory setting caused visible flicker bands, confirmed fixed 2026-12-01. The IR-cut / night LED switch is automatic in the camera and not controllable.
 
-1280x720, 12 fps; 5 s pre-roll, 10 s post-roll, 300 s max clip, 0 s gap; start at 0.5% changed area, keep going at 0.2% (hysteresis, added 2026-12-03 because a settled cat grooming split one event into many 10-15 s clips); retention: size cap 20GB, no age limit.
+1280x720, 12 fps; 5 s pre-roll, 10 s post-roll, 300 s max clip, 0 s gap; start at 0.2% changed area, keep going at 0.1% (hysteresis added 2026-12-03 because a settled cat grooming split one event into many 10-15 s clips; lowered from 0.5%/0.2% on 2026-12-04 because three cats walking around peaked at 0.4% and were never recorded). The log has area percentiles every 10 min ("area % last 10 min") for tuning without footage; retention: size cap 20GB, no age limit.
 Working style
 
 Explain choices briefly, keep changes small, and ask before installing system packages or changing system config on the dev machine.
