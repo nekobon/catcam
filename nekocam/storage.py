@@ -20,7 +20,8 @@ CLIP_RE = re.compile(r"^\d{6}$")
 
 
 class ClipStore:
-    def __init__(self, clips_dir: Path, retention_days: int = 14, max_bytes: int = 20 * 1024**3):
+    def __init__(self, clips_dir: Path, retention_days: int = 0, max_bytes: int = 20 * 1024**3):
+        # retention_days <= 0: no age limit, only the size limit deletes clips.
         self.dir = clips_dir
         self.retention_days = retention_days
         self.max_bytes = max_bytes
@@ -82,7 +83,7 @@ class ClipStore:
 
     def cleanup(self) -> None:
         cutoff = date.today() - timedelta(days=self.retention_days)
-        for day in self.days():
+        for day in self.days() if self.retention_days > 0 else []:
             if datetime.strptime(day, "%Y-%m-%d").date() < cutoff:
                 log.info("retention: deleting %s (older than %d days)", day, self.retention_days)
                 shutil.rmtree(self.dir / day, ignore_errors=True)
@@ -101,9 +102,11 @@ class ClipStore:
                         f.unlink()
                 log.info("retention: deleted %s/%s (size limit)", day, mp4.stem)
                 if total <= self.max_bytes:
-                    return
+                    break
             if not any((self.dir / day).iterdir()):
                 (self.dir / day).rmdir()
+            if total <= self.max_bytes:
+                return
 
     def start_cleanup_thread(self, interval_s: float = 600) -> None:
         def loop():

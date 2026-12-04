@@ -29,8 +29,12 @@ class FrameSource:
     """Runs ffmpeg in a background thread and keeps only the latest frame."""
 
     def __init__(self, source: str, width: int = 1280, height: int = 720,
-                 fps: float = 12.0, loop_file: bool = True):
+                 fps: float = 12.0, loop_file: bool = True,
+                 controls: dict[str, int] | None = None):
         self.source = source
+        # V4L2 controls (v4l2-ctl names) applied before every ffmpeg start: the
+        # camera forgets them when it is replugged or the Pi reboots.
+        self.controls = controls or {}
         self.width = width
         self.height = height
         self.fps = fps
@@ -84,6 +88,20 @@ class FrameSource:
                        "-framerate", str(int(self.fps)),
                        "-i", self.source, "-c:v", "copy", "-f", "mjpeg", "pipe:1"]
 
+    def _apply_controls(self) -> None:
+        if self.is_file or not self.controls:
+            return
+        spec = ",".join(f"{k}={v}" for k, v in self.controls.items())
+        try:
+            r = subprocess.run(["v4l2-ctl", "-d", self.source, f"--set-ctrl={spec}"],
+                               capture_output=True, text=True, timeout=5)
+            if r.returncode:
+                log.warning("v4l2-ctl failed (%s): %s", spec, r.stderr.strip()[-300:])
+            else:
+                log.info("camera controls set: %s", spec)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            log.warning("could not set camera controls (%s): %s", spec, e)
+
     def _kill(self) -> None:
         p = self._proc
         if p and p.poll() is None:
@@ -98,6 +116,7 @@ class FrameSource:
             if self.is_file and not Path(self.source).exists():
                 log.error("source file not found: %s", self.source)
                 return
+            self._apply_controls()
             log.info("starting ffmpeg: %s", self.source)
             self._proc = subprocess.Popen(self._cmd(), stdout=subprocess.PIPE,
                                           stderr=subprocess.PIPE, bufsize=0,

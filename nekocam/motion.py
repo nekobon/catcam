@@ -27,6 +27,10 @@ class MotionConfig:
     pixel_threshold: int = 25        # per-pixel gray difference counted as "changed"
     area_threshold: float = 0.005    # changed fraction of (unmasked) frame that counts as motion
     min_frames: int = 3              # consecutive motion frames needed to trigger
+    # Hysteresis: once recording, smaller movement (a cat sitting and grooming,
+    # mostly absorbed into the background) keeps the clip going. Quiet frames
+    # measure ~0.0000, so this is well above noise.
+    keep_threshold: float = 0.002
     bg_alpha: float = 0.05           # background adaptation speed per frame
     # Global change (IR switch, lights): the picture is split into a grid; it is
     # "global" when nearly all cells change in the SAME direction. A hand or cat
@@ -42,6 +46,7 @@ class MotionConfig:
 @dataclass
 class MotionResult:
     motion: bool          # triggered (passed min_frames)
+    activity: bool        # smaller movement for min_frames: keeps a recording going
     area: float           # changed fraction this frame
     suppressed: bool      # inside a post-global-change suppression window
     events: list[str] = field(default_factory=list)
@@ -54,6 +59,7 @@ class MotionDetector:
         self._prev_cells: np.ndarray | None = None
         self._suppress_until = 0.0
         self._streak = 0
+        self._keep_streak = 0
         self._mask: np.ndarray | None = None   # 1 = use pixel, 0 = ignore
         self._mask_src: np.ndarray | None = None
         if cfg.mask_path:
@@ -76,7 +82,7 @@ class MotionDetector:
         cfg = self.cfg
         small = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_REDUCED_COLOR_4)
         if small is None:
-            return MotionResult(False, 0.0, True, ["decode-failed"])
+            return MotionResult(False, False, 0.0, True, ["decode-failed"])
 
         g = cfg.grid
         cells = cv2.resize(small, (g, g), interpolation=cv2.INTER_AREA).astype(np.float32)
@@ -95,8 +101,8 @@ class MotionDetector:
             # Also on the first frame: the camera's auto-exposure is still settling.
             self._suppress_until = now + cfg.suppress_s
             self._bg = gray.astype(np.float32)
-            self._streak = 0
-            self.last = MotionResult(False, 0.0, True, events)
+            self._streak = self._keep_streak = 0
+            self.last = MotionResult(False, False, 0.0, True, events)
             return self.last
 
         diff = cv2.absdiff(gray, cv2.convertScaleAbs(self._bg))
@@ -116,8 +122,8 @@ class MotionDetector:
             events.append(f"global-bg {bg_uniform:.2f} area {area:.2f}")
             self._bg = gray.astype(np.float32)
             self._suppress_until = now + cfg.suppress_s
-            self._streak = 0
-            self.last = MotionResult(False, area, True, events)
+            self._streak = self._keep_streak = 0
+            self.last = MotionResult(False, False, area, True, events)
             return self.last
 
         suppressed = now < self._suppress_until
@@ -126,13 +132,13 @@ class MotionDetector:
         cv2.accumulateWeighted(gray.astype(np.float32), self._bg, alpha)
 
         if suppressed:
-            self._streak = 0
-        elif area >= cfg.area_threshold:
-            self._streak += 1
+            self._streak = self._keep_streak = 0
         else:
-            self._streak = 0
+            self._streak = self._streak + 1 if area >= cfg.area_threshold else 0
+            self._keep_streak = self._keep_streak + 1 if area >= cfg.keep_threshold else 0
         motion = self._streak >= cfg.min_frames
-        self.last = MotionResult(motion, area, suppressed, events)
+        activity = self._keep_streak >= cfg.min_frames
+        self.last = MotionResult(motion, activity, area, suppressed, events)
         return self.last
 
 

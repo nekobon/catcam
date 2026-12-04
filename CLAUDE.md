@@ -26,8 +26,8 @@ Architecture (single Python process on the Pi)
     Capture: OpenCV (or V4L2/ffmpeg) reads MJPG 1280x720 at ~12 fps. Keep only the latest frame for live view; drop stale frames.
     Ring buffer of the last ~5 s of frames so clips start before the motion.
     Motion detection: downscale, grayscale, blur, background difference. Trigger on changed-area threshold plus minimum consecutive frames, with cooldown. Handle the IR day/night switch: when overall brightness/colour jumps, rebuild the background and suppress detection for a few seconds. Support an optional ignore-mask for areas like fans or curtains.
-    Recording: pipe frames to ffmpeg to produce H.264 mp4 with +faststart. Extend while motion continues; stop after ~5 s of no motion; max 60 s per clip; no gap: the next clip starts immediately (its pre-roll does not overlap the previous clip). A 30 s gap delayed recording noticeably in testing. Save a thumbnail and event metadata per clip.
-    Storage: date-based folders; on the Pi, retention of 14 days or a size cap (20GB default; lower it to ~10GB on the 32GB SD card), whichever is hit first; delete oldest first.
+    Recording: pipe frames to ffmpeg to produce H.264 mp4 with +faststart. Extend while motion continues; stop after ~10 s of no movement (smaller movement keeps a running clip going); max 5 min per clip; no gap: the next clip starts immediately (its pre-roll does not overlap the previous clip). A 30 s gap delayed recording noticeably in testing. Save a thumbnail and event metadata per clip.
+    Storage: date-based folders; on the Pi, a size cap only (20GB default; 10GB on the 32GB SD card via --max-gb), oldest deleted first. No age limit by default (user request 2026-12-03); --retention-days N adds one.
     Long-term archive: the user wants to keep ALL clips for 2 months. Copy every clip to midori over Tailscale (rsync, Pi pushes); midori keeps 60 days. midori's 12GB disk is probably too small for 2 months (rough estimate ~300MB/day, unverified until real cat footage); check its free space and grow the disk if needed. Never let backup fill midori's root disk: keep a size safety cap there too.
     Web server (small, maintained framework such as FastAPI + uvicorn): live page, MJPEG stream, event list, mp4 serving with HTTP Range support, a health endpoint. Simple login. Installable as a home-screen shortcut on Android.
     Input abstraction: the capture source can be a live camera or a video file, so detection can be tuned repeatedly on recorded footage (record real night footage first).
@@ -50,11 +50,14 @@ Build order
         ufw: deny incoming except tailscale0 and 41641/udp (Tailscale direct). unattended-upgrades: Debian + Debian-Security + Raspberry Pi Foundation + Tailscale origins; no automatic reboot.
         Wi-Fi power save is still only off until reboot (not persisted); the Pi is on Ethernet anyway.
     Tune on real night footage (IR switch, IR glare from windows/mirrors, cat eye reflections).
+    Family access: share familypi via Tailscale node sharing (single-use links, one per person; never "Reusable link"; check accepted emails in the Share dialog). The user decided (2026-11-26) not to add an ACL limiting shared users to port 8080 for now; if asked again, replace the default {"src":["*"],"dst":["*:*"]} rule with autogroup:member -> *:* plus autogroup:shared -> 100.69.149.49:8080. SSH password login on the Pi is still enabled.
     Later: backup clips to midori over Tailscale, watchdog/auto-restart, temperature and disk logging, maybe a USB SSD for recordings to spare the SD card.
 
 Defaults (adjustable)
 
-1280x720, 12 fps; 5 s pre-roll, 5 s post-roll, 60 s max clip, 0 s gap; retention 14 days / 20GB.
+Camera controls are applied with v4l2-ctl before each ffmpeg start (--ctrl NAME=INT, repeatable); default power_line_frequency=2 (60 Hz, US mains): the 50 Hz factory setting caused visible flicker bands, confirmed fixed 2026-12-01. The IR-cut / night LED switch is automatic in the camera and not controllable.
+
+1280x720, 12 fps; 5 s pre-roll, 10 s post-roll, 300 s max clip, 0 s gap; start at 0.5% changed area, keep going at 0.2% (hysteresis, added 2026-12-03 because a settled cat grooming split one event into many 10-15 s clips); retention: size cap 20GB, no age limit.
 Working style
 
 Explain choices briefly, keep changes small, and ask before installing system packages or changing system config on the dev machine.

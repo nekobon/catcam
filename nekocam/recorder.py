@@ -125,7 +125,7 @@ class EventRecorder:
     """
 
     def __init__(self, clips_dir: Path, fps: float, pre_roll: float = 5.0,
-                 post_roll: float = 5.0, max_clip: float = 60.0, gap: float = 0.0):
+                 post_roll: float = 10.0, max_clip: float = 300.0, gap: float = 0.0):
         self.clips_dir = clips_dir
         self.fps = fps
         self.pre_roll = pre_roll
@@ -142,7 +142,10 @@ class EventRecorder:
     def recording(self) -> bool:
         return self._writer is not None
 
-    def on_frame(self, frame: Frame, motion: bool, area: float, pre_frames: list[Frame]) -> None:
+    def on_frame(self, frame: Frame, motion: bool, area: float, pre_frames: list[Frame],
+                 activity: bool = False) -> None:
+        """motion starts a clip; while recording, activity (smaller movement) also
+        extends it."""
         now = frame.ts
         if self._writer is None:
             if motion and now >= self._gap_until:
@@ -156,7 +159,7 @@ class EventRecorder:
                 self._last_motion = now
             else:
                 return
-        if motion:
+        if motion or activity:
             self._last_motion = now
         self._writer.write(frame, area)
         reason = None

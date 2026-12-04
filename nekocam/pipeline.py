@@ -53,7 +53,7 @@ class Pipeline:
                 self.last = res
                 for ev in res.events:
                     log.info("detector: %s", ev)
-                self.recorder.on_frame(frame, res.motion, res.area, list(self._ring))
+                self.recorder.on_frame(frame, res.motion, res.area, list(self._ring), res.activity)
             except Exception:
                 log.exception("pipeline error")
             self._ring.append(frame)
