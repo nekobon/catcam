@@ -10,17 +10,22 @@
   html, body { margin: 0; background: #111; color: #ddd; font-family: system-ui, sans-serif; }
   header { padding: 8px 12px; display: flex; gap: 12px; align-items: center; position: sticky; top: 0; background: #111; z-index: 2; }
   header a { color: #8bf; text-decoration: none; }
-  select { font-size: 1em; padding: 6px; background: #222; color: #eee; border: 1px solid #444; border-radius: 6px; }
+  select { font-size: 1em; padding: 6px; background: #222; color: #eee; border: 1px solid #444; border-radius: 6px; max-width: 60vw; }
   #player { display: none; position: sticky; top: 44px; background: #000; z-index: 1; }
   #player video { width: 100%; max-height: 60vh; display: block; }
-  #player .bar { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px; background: #1a1a1a; }
+  #player .bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 12px; background: #1a1a1a; }
+  #player .bar .btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
   #player .bar a, #player .bar button { color: #fff; background: #2a5; border: none; border-radius: 6px; padding: 8px 14px; font-size: 0.95em; text-decoration: none; }
   #player .bar button { background: #444; }
+  #player .bar button#keep.on { background: #b80; }
+  #player .bar button#del { background: #933; }
+  #player .bar button#del:disabled { opacity: 0.35; }
   ul { list-style: none; margin: 0; padding: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-  li { background: #1c1c1c; border-radius: 6px; overflow: hidden; cursor: pointer; }
+  li { background: #1c1c1c; border-radius: 6px; overflow: hidden; cursor: pointer; position: relative; }
   li.active { outline: 2px solid #2a5; }
   li img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: #000; }
   li .meta { padding: 4px 8px; font-size: 0.85em; display: flex; justify-content: space-between; }
+  li .star { position: absolute; top: 4px; right: 6px; color: #fc3; font-size: 1.2em; text-shadow: 0 0 3px #000; }
   #empty { padding: 24px; color: #888; }
 </style>
 </head>
@@ -34,8 +39,10 @@
   <video id="video" controls playsinline preload="metadata"></video>
   <div class="bar">
     <span id="ptitle"></span>
-    <span>
+    <span class="btns">
+      <button id="keep">☆ Keep</button>
       <a id="dl" href="#" download>Download</a>
+      <button id="del">Delete</button>
       <button id="close">Close</button>
     </span>
   </div>
@@ -45,6 +52,8 @@
 <script>
   const $ = (id) => document.getElementById(id);
   const fmtSize = (b) => b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " kB";
+  const KEPT = "kept";
+  let current = null;  // {clip, li}
 
   async function getJSON(url) {
     const r = await fetch(url, {cache: "no-store"});
@@ -52,20 +61,59 @@
     return r.json();
   }
 
+  function showKeep(kept) {
+    $("keep").textContent = kept ? "★ Kept" : "☆ Keep";
+    $("keep").classList.toggle("on", kept);
+    $("del").disabled = kept;  // kept clips are protected; unkeep first
+  }
+
+  async function deleteClip() {
+    if (!current || current.clip.kept) return;
+    const c = current.clip;
+    if (!confirm(`Delete clip ${c.day} ${c.time}? This cannot be undone.`)) return;
+    const r = await fetch(`/api/clips/${c.day}/${c.id}`, {method: "DELETE"});
+    if (r.status === 401) { location.href = "/login"; return; }
+    if (!r.ok && r.status !== 404) { alert("Could not delete (" + r.status + ")"); return; }
+    $("video").pause(); $("video").removeAttribute("src"); $("video").load();
+    $("player").style.display = "none";
+    current.li.remove(); current = null;
+    const n = $("list").children.length;
+    $("count").textContent = `${n} clips`; $("empty").hidden = n > 0;
+    refreshDays();
+  }
+
   function play(c, li) {
     document.querySelectorAll("li.active").forEach((e) => e.classList.remove("active"));
     li.classList.add("active");
+    current = {clip: c, li};
     const base = `/clips/${c.day}/${c.id}`;
     $("video").src = base + ".mp4";
     $("dl").href = base + ".mp4?download=1";
     $("ptitle").textContent = `${c.day} ${c.time}`;
+    showKeep(c.kept);
     $("player").style.display = "block";
     $("video").play().catch(() => {});
     window.scrollTo({top: 0, behavior: "smooth"});
   }
 
+  async function toggleKeep() {
+    if (!current) return;
+    const c = current.clip, want = !c.kept;
+    const r = await fetch(`/api/clips/${c.day}/${c.id}/keep`, {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({keep: want}),
+    });
+    if (r.status === 401) { location.href = "/login"; return; }
+    if (!r.ok) { alert("Could not change Keep (" + r.status + ")"); return; }
+    c.kept = want;
+    showKeep(want);
+    current.li.querySelector(".star").hidden = !want;
+    refreshDays();
+  }
+
   async function loadDay(day) {
-    const clips = await getJSON(`/api/clips/${day}`);
+    const kept = day === KEPT;
+    const clips = await getJSON(kept ? "/api/kept" : `/api/clips/${day}`);
     $("count").textContent = `${clips.length} clips`;
     $("empty").hidden = clips.length > 0;
     const list = $("list");
@@ -75,26 +123,41 @@
       const img = document.createElement("img");
       img.loading = "lazy";
       if (c.thumb) img.src = `/clips/${c.day}/${c.id}.jpg`;
+      const star = document.createElement("span");
+      star.className = "star"; star.textContent = "★"; star.hidden = !c.kept;
       const meta = document.createElement("div");
       meta.className = "meta";
-      const t = document.createElement("span"); t.textContent = c.time;
+      const t = document.createElement("span");
+      t.textContent = kept ? `${c.day.slice(5)} ${c.time}` : c.time;
       const d = document.createElement("span");
       d.textContent = `${c.duration_s ?? "?"}s · ${fmtSize(c.size_bytes)}`;
       meta.append(t, d);
-      li.append(img, meta);
+      li.append(img, star, meta);
       li.onclick = () => play(c, li);
       list.append(li);
     }
   }
 
-  async function init() {
+  async function refreshDays() {
     const days = await getJSON("/api/days");
-    const sel = $("day");
+    const sel = $("day"), prev = sel.value;
+    sel.replaceChildren();
+    const kept = days.reduce((n, d) => n + (d.kept || 0), 0);
+    if (kept) sel.append(new Option(`★ Kept · ${kept}`, KEPT));
     for (const d of days) sel.append(new Option(`${d.day} · ${d.clips} · ${fmtSize(d.bytes)}`, d.day));
-    sel.onchange = () => loadDay(sel.value);
-    if (days.length) loadDay(days[0].day); else $("empty").hidden = false;
+    if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+    return days;
   }
 
+  async function init() {
+    const days = await refreshDays();
+    $("day").onchange = () => loadDay($("day").value);
+    if (days.length) { $("day").value = days[0].day; loadDay(days[0].day); }
+    else $("empty").hidden = false;
+  }
+
+  $("keep").onclick = toggleKeep;
+  $("del").onclick = deleteClip;
   $("close").onclick = () => { $("video").pause(); $("player").style.display = "none"; };
   init();
 </script>

@@ -123,6 +123,28 @@ def create_app(source: FrameSource, pipeline: Pipeline | None, store: ClipStore,
     def api_clips(day: str) -> list[dict]:
         return store.clips(day)
 
+    @app.get("/api/kept")
+    def api_kept() -> list[dict]:
+        return store.kept_clips()
+
+    @app.post("/api/clips/{day}/{clip}/keep")
+    async def api_keep(day: str, clip: str, request: Request) -> Response:
+        # Cookie is SameSite=Lax, so other sites cannot send this POST with it.
+        try:
+            keep = (await request.json())["keep"]
+        except (ValueError, KeyError, TypeError):
+            return Response(status_code=400)
+        if not isinstance(keep, bool):
+            return Response(status_code=400)
+        if not store.set_keep(day, clip, keep):
+            return Response(status_code=404)
+        return Response(status_code=204)
+
+    @app.delete("/api/clips/{day}/{clip}")
+    def api_delete(day: str, clip: str) -> Response:
+        result = store.delete_clip(day, clip)
+        return Response(status_code={"ok": 204, "missing": 404, "kept": 409}[result])
+
     @app.get("/clips/{day}/{clip}.mp4")
     def clip_mp4(day: str, clip: str, download: int = 0) -> Response:
         p = store.path(day, clip, "mp4")
