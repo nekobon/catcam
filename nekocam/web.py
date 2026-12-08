@@ -30,7 +30,9 @@ def _page(name: str) -> HTMLResponse:
 
 
 def create_app(source: FrameSource, pipeline: Pipeline | None, store: ClipStore,
-               auth: Auth) -> FastAPI:
+               auth: Auth, name: str = "nekocam",
+               links: list[tuple[str, str]] | None = None) -> FastAPI:
+    info = {"name": name, "links": [{"name": n, "url": u} for n, u in links or []]}
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -84,6 +86,10 @@ def create_app(source: FrameSource, pipeline: Pipeline | None, store: ClipStore,
     @app.get("/")
     def index() -> HTMLResponse:
         return _page("live.html")
+
+    @app.get("/api/info")
+    def api_info() -> dict:
+        return info
 
     @app.get("/snapshot.jpg")
     def snapshot() -> Response:

@@ -32,6 +32,13 @@ def _ctrl(s: str) -> tuple[str, int]:
         raise argparse.ArgumentTypeError(f"expected NAME=INT, got {s!r}") from None
 
 
+def _link(s: str) -> tuple[str, str]:
+    name, sep, url = s.partition("=")
+    if not sep or not name or not url.startswith(("http://", "https://", "/")):
+        raise argparse.ArgumentTypeError(f"expected NAME=URL, got {s!r}")
+    return name, url
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="nekocam")
     ap.add_argument("--source", default=DEFAULT_CAMERA, help="V4L2 device or video file")
@@ -44,6 +51,11 @@ def main() -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--data-dir", default="data", help="clips are saved under DATA_DIR/clips")
+    # Browsers share cookies across ports, so cameras on one host must share the login.
+    ap.add_argument("--auth-dir", help="password and session key (default: DATA_DIR)")
+    ap.add_argument("--name", default="nekocam", help="camera name shown on the pages")
+    ap.add_argument("--link", type=_link, action="append", default=[], metavar="NAME=URL",
+                    help="link to another camera's page, repeatable")
     ap.add_argument("--mask", help="ignore-mask PNG (white = ignore)")
     ap.add_argument("--area-threshold", type=float, default=MotionConfig.area_threshold)
     ap.add_argument("--pre-roll", type=float, default=5.0)
@@ -65,9 +77,9 @@ def main() -> None:
     data_dir = Path(args.data_dir)
     store = ClipStore(data_dir / "clips", args.retention_days, int(args.max_gb * 1024**3))
     store.start_cleanup_thread()
-    auth = Auth(data_dir)
+    auth = Auth(Path(args.auth_dir) if args.auth_dir else data_dir)
     if not auth.configured:
-        logging.warning("no password set; run: .venv/bin/python -m nekocam.auth %s", data_dir)
+        logging.warning("no password set; run: .venv/bin/python -m nekocam.auth %s", auth.pw_file.parent)
     recorder = EventRecorder(store.dir, args.fps, args.pre_roll,
                              args.post_roll, args.max_clip, args.gap)
     pipeline = Pipeline(source, detector, recorder, args.pre_roll)
@@ -79,7 +91,7 @@ def main() -> None:
     try:
         # Live streams never end on their own; without a timeout uvicorn waits for
         # them until systemd SIGKILLs us (60 s) and the clip being recorded is lost.
-        uvicorn.run(create_app(source, pipeline, store, auth), host=args.host, port=args.port,
+        uvicorn.run(create_app(source, pipeline, store, auth, args.name, args.link), host=args.host, port=args.port,
                     log_level="info", timeout_graceful_shutdown=3)
     except KeyboardInterrupt:
         pass

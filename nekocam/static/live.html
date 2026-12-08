@@ -12,13 +12,14 @@
   header { padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; }
   #status { font-size: 0.85em; color: #8a8; }
   nav { display: flex; gap: 14px; align-items: center; }
+  #links { display: flex; gap: 14px; }
   nav a, nav button { color: #8bf; text-decoration: none; background: none; border: none; font-size: 1em; padding: 0; }
   img { display: block; width: 100%; max-width: 1280px; margin: 0 auto; background: #000; }
 </style>
 </head>
 <body>
-<header><strong>nekocam</strong><span id="status">…</span>
-  <nav><a href="/events">Clips</a><form method="post" action="/logout"><button>Log out</button></form></nav></header>
+<header><strong id="name">nekocam</strong><span id="status">…</span>
+  <nav><span id="links"></span><a href="/events">Clips</a><form method="post" action="/logout"><button>Log out</button></form></nav></header>
 <img id="live" src="stream.mjpg" alt="live">
 <script>
   // Reconnect the stream if it stalls (e.g. Wi-Fi drop or phone sleep).
@@ -42,6 +43,17 @@
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") img.src = "stream.mjpg?t=" + Date.now();
   });
+  // Camera name and links to the other cameras' pages.
+  fetch("/api/info", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).then((i) => {
+    if (!i) return;
+    document.getElementById("name").textContent = i.name;
+    document.title = i.name;
+    for (const l of i.links) {
+      const a = document.createElement("a");
+      a.href = l.url; a.textContent = l.name;
+      document.getElementById("links").append(a);
+    }
+  }).catch(() => {});
   setInterval(check, 1000); check();
 </script>
 </body>

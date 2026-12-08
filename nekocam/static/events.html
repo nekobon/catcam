@@ -31,7 +31,7 @@
 </head>
 <body>
 <header>
-  <a href="/">← Live</a>
+  <a href="/" id="back">← Live</a>
   <select id="day"></select>
   <span id="count"></span>
 </header>
@@ -150,6 +150,8 @@
   }
 
   async function init() {
+    getJSON("/api/info").then((i) => { document.title = i.name + " clips"; $("back").textContent = "← " + i.name; })
+      .catch(() => {});
     const days = await refreshDays();
     $("day").onchange = () => loadDay($("day").value);
     if (days.length) { $("day").value = days[0].day; loadDay(days[0].day); }
